@@ -399,3 +399,43 @@ func TestTOC_JSON(t *testing.T) {
 		})
 	}
 }
+
+func TestNavigationGroupRoundTrip(t *testing.T) {
+	w := New("grouped-nav")
+	w.Title("Grouped navigation")
+	w.Languages("en")
+	w.AddContent("chapter.xhtml", []byte(`<html xmlns="http://www.w3.org/1999/xhtml"><body><p id="start">Start</p></body></html>`))
+	chapter := TOC{Title: "Start", Href: "chapter.xhtml#start"}
+	group := TOC{Title: "Maps & charts", Items: []TOC{chapter}}
+	if err := w.TableOfContents("toc", TOC{Items: []TOC{group}}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := w.WriteBytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := NewReader(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nav := findNavByType(r.navDocument(), "toc")
+	if nav == nil || FindNode(nav, func(n *html.Node) bool {
+		return n.Type == html.ElementNode && n.Data == "span" && GetTextContent(n) == group.Title
+	}) == nil {
+		t.Error("expected a span for the unlinked group label")
+	}
+	got, err := r.TableOfContents()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Items) != 1 || len(got.Items[0].Items) != 1 {
+		t.Fatalf("unexpected navigation hierarchy: %+v", got.Items)
+	}
+	parent := got.Items[0]
+	if parent.Title != group.Title || parent.Href != "" {
+		t.Errorf("unexpected group: %+v", parent)
+	}
+	if child := parent.Items[0]; child.Title != chapter.Title || child.Href != chapter.Href {
+		t.Errorf("unexpected chapter: %+v", child)
+	}
+}

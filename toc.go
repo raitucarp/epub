@@ -134,14 +134,16 @@ func (t *TOC) parseList(listNode *html.Node) {
 func (t *TOC) parseListItem(liNode *html.Node) TOC {
 	item := TOC{}
 
-	// Find the first anchor tag and any nested list
-	var anchor *html.Node
+	// A span labels a group of links without linking to a chapter itself.
+	var anchor, span *html.Node
 	var subList *html.Node
 
 	for c := liNode.FirstChild; c != nil; c = c.NextSibling {
 		if c.Type == html.ElementNode {
 			if c.Data == "a" && anchor == nil {
 				anchor = c
+			} else if c.Data == "span" && span == nil {
+				span = c
 			} else if c.Data == "ol" || c.Data == "ul" {
 				subList = c
 			}
@@ -157,8 +159,9 @@ func (t *TOC) parseListItem(liNode *html.Node) TOC {
 			}
 		}
 
-		// Extract title (text content, ignoring spans)
 		item.Title = GetTextContent(anchor)
+	} else if span != nil {
+		item.Title = GetTextContent(span)
 	}
 
 	// Parse nested list if present
@@ -463,27 +466,13 @@ func addTOCItems(parent *html.Node, items []TOC) {
 		}
 		parent.AppendChild(li)
 
-		// Create anchor tag
+		label := &html.Node{Type: html.ElementNode, Data: "span"}
 		if item.Href != "" {
-			a := &html.Node{
-				Type: html.ElementNode,
-				Data: "a",
-				Attr: []html.Attribute{
-					{Key: "href", Val: item.Href},
-				},
-			}
-
-			a.FirstChild = &html.Node{Type: html.TextNode, Data: item.Title}
-			li.AppendChild(a)
-
-		} else {
-			// If no href, just add the title as text
-			titleText := &html.Node{
-				Type: html.TextNode,
-				Data: item.Title,
-			}
-			li.AppendChild(titleText)
+			label.Data = "a"
+			label.Attr = []html.Attribute{{Key: "href", Val: item.Href}}
 		}
+		label.AppendChild(&html.Node{Type: html.TextNode, Data: item.Title})
+		li.AppendChild(label)
 
 		// Recursively add sub-items if they exist
 		if len(item.Items) > 0 {
